@@ -16,16 +16,23 @@ import bannerRoutes from "./routes/banner.routes.js";
 import couponRoutes from "./routes/coupon.routes.js";
 import reviewRoutes from "./routes/review.routes.js";
 const app = express();
-const allowedOrigins = process.env.CORS_ORIGIN
-    ? process.env.CORS_ORIGIN.split(",")
+const defaultOrigins = process.env.NODE_ENV === "production"
+    ? [
+        "https://dhanalaxmijewellerss.com",
+        "https://www.dhanalaxmijewellerss.com",
+        "https://admin.dhanalaxmijewellerss.com",
+    ]
     : ["http://localhost:3000", "http://localhost:5173"];
+const allowedOrigins = process.env.CORS_ORIGIN
+    ? process.env.CORS_ORIGIN.split(",").map((origin) => origin.trim()).filter(Boolean)
+    : defaultOrigins;
 app.use(cors({
     origin: (origin, callback) => {
         if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes("*")) {
             callback(null, true);
         }
         else {
-            callback(null, true); // Permissive for initial dev setup
+            callback(new Error(`CORS origin blocked: ${origin}`));
         }
     },
     credentials: true,
@@ -62,6 +69,15 @@ if (frontendDistDir) {
         if (req.path.startsWith("/api/"))
             return next();
         return res.sendFile(path.join(frontendDistDir, "index.html"));
+    });
+}
+else {
+    app.get("/", (_req, res) => {
+        res.json({
+            status: "OK",
+            service: "Dhanalaxmi Silver Luxe API",
+            health: "/api/health",
+        });
     });
 }
 export default app;
