@@ -1,6 +1,31 @@
+import "./env.js";
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
-import dotenv from "dotenv";
-dotenv.config();
+export const R2_FOLDERS = ["products", "website-assets", "app-assets"];
+const FOLDER_ALIASES = {
+    products: "products",
+    product: "products",
+    "website-assets": "website-assets",
+    website_assets: "website-assets",
+    website: "website-assets",
+    banners: "website-assets",
+    banner: "website-assets",
+    promos: "website-assets",
+    promo: "website-assets",
+    categories: "website-assets",
+    category: "website-assets",
+    "app-assets": "app-assets",
+    app_assets: "app-assets",
+    app: "app-assets",
+};
+/**
+ * Resolves any requested upload folder name into one of the canonical R2 bucket folders.
+ */
+export function resolveR2Folder(input) {
+    if (typeof input !== "string")
+        return "products";
+    const normalized = input.trim().toLowerCase().replace(/^\/+|\/+$/g, "");
+    return FOLDER_ALIASES[normalized] ?? "products";
+}
 const getR2Client = () => {
     const accountId = (process.env.R2_ACCOUNT_ID || "").trim();
     const accessKeyId = (process.env.R2_ACCESS_KEY_ID || "").trim();
@@ -14,11 +39,13 @@ const getR2Client = () => {
         },
     });
 };
-export const uploadToR2 = async (fileBuffer, fileName, mimeType) => {
+export const uploadObjectToR2 = async (fileBuffer, fileName, mimeType, folderInput) => {
     const accountId = (process.env.R2_ACCOUNT_ID || "").trim();
-    const bucketName = (process.env.R2_BUCKET_NAME || "dhanalaxmi").trim();
+    const bucketName = (process.env.R2_BUCKET_NAME || "dhanalaxmi-jewellers").trim();
     const publicDomain = (process.env.R2_PUBLIC_DOMAIN || "").trim();
-    const uniqueKey = `products/${Date.now()}-${fileName.replace(/[^a-zA-Z0-9.-]/g, "_")}`;
+    const folder = resolveR2Folder(folderInput);
+    const safeName = fileName.replace(/[^a-zA-Z0-9.-]/g, "_");
+    const uniqueKey = `${folder}/${Date.now()}-${safeName}`;
     const client = getR2Client();
     const command = new PutObjectCommand({
         Bucket: bucketName,
@@ -27,19 +54,31 @@ export const uploadToR2 = async (fileBuffer, fileName, mimeType) => {
         ContentType: mimeType,
     });
     await client.send(command);
-    // Return public CDN URL
-    if (publicDomain) {
-        const cleanDomain = publicDomain.endsWith("/") ? publicDomain.slice(0, -1) : publicDomain;
-        return `${cleanDomain}/${uniqueKey}`;
-    }
-    return `https://${bucketName}.${accountId}.r2.cloudflarestorage.com/${uniqueKey}`;
+    const cleanDomain = publicDomain.endsWith("/") ? publicDomain.slice(0, -1) : publicDomain;
+    const url = cleanDomain
+        ? `${cleanDomain}/${uniqueKey}`
+        : `https://${bucketName}.${accountId}.r2.cloudflarestorage.com/${uniqueKey}`;
+    return { url, key: uniqueKey, folder };
 };
-export const deleteFromR2 = async (fileKey) => {
-    const bucketName = (process.env.R2_BUCKET_NAME || "dhanalaxmi").trim();
+export const uploadToR2 = async (fileBuffer, fileName, mimeType, folderInput) => {
+    const { url } = await uploadObjectToR2(fileBuffer, fileName, mimeType, folderInput);
+    return url;
+};
+export const deleteFromR2 = async (fileKeyOrUrl) => {
+    const bucketName = (process.env.R2_BUCKET_NAME || "dhanalaxmi-jewellers").trim();
     const client = getR2Client();
+    let key = fileKeyOrUrl.trim();
+    if (key.startsWith("http://") || key.startsWith("https://")) {
+        try {
+            key = new URL(key).pathname.replace(/^\/+/, "");
+        }
+        catch {
+            /* keep raw string */
+        }
+    }
     const command = new DeleteObjectCommand({
         Bucket: bucketName,
-        Key: fileKey,
+        Key: key,
     });
     await client.send(command);
 };

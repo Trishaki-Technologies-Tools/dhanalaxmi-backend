@@ -1,7 +1,10 @@
 const { PrismaClient } = require('@prisma/client');
 const fs = require('fs');
+const path = require('path');
 
-const products = JSON.parse(fs.readFileSync('products.json', 'utf8'));
+const products = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, '../prisma/products.json'), 'utf8')
+);
 const prisma = new PrismaClient();
 
 async function main() {
