@@ -16,7 +16,8 @@ import bannerRoutes from "./routes/banner.routes.js";
 import couponRoutes from "./routes/coupon.routes.js";
 import reviewRoutes from "./routes/review.routes.js";
 const app = express();
-const defaultOrigins = process.env.NODE_ENV === "production"
+const isProduction = process.env.NODE_ENV === "production" || process.env.APP_ENV === "production";
+const defaultOrigins = isProduction
     ? [
         "https://dhanalaxmijewellerss.com",
         "https://www.dhanalaxmijewellerss.com",
